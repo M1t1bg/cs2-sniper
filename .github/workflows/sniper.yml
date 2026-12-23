@@ -1,0 +1,35 @@
+name: CS2 24/7 Cloud Sniper
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install pynacl
+      - name: Run CS2 Sniper
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          CSFLOAT_API_KEY: ${{ secrets.CSFLOAT_API_KEY }}
+          DMARKET_PUBLIC_KEY: ${{ secrets.DMARKET_PUBLIC_KEY }}
+          DMARKET_SECRET_KEY: ${{ secrets.DMARKET_SECRET_KEY }}
+          WAXPEER_API_KEY: ${{ secrets.WAXPEER_API_KEY }}
+        run: python cloud_sniper.py
+      - name: Save seen deals
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@github.com"
+          git add seen.json
+          git diff --staged --quiet || git commit -m "Update seen deals"
+          git push
