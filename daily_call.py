@@ -8,8 +8,8 @@ import requests
 def get_cs2_bot_status() -> str:
     repo = os.environ.get("GITHUB_REPOSITORY", "")
     token = os.environ.get("GITHUB_TOKEN", "")
-    host = "api." + "github.com"
-    url = f"https://{host}/repos/{repo}/actions/runs?per_page=10"
+    gh_api = "https://api." + "github.com"
+    url = f"{gh_api}/repos/{repo}/actions/runs?per_page=10"
     headers = {"Authorization": f"Bearer {token}"} if token else {}
     try:
         res = requests.get(url, headers=headers, timeout=10).json()
@@ -36,15 +36,14 @@ def generate_english_briefing(raw_stats: str) -> str:
         f"You are my CS2 skin trading assistant sending a voice update to Dimitar at {time_str} Bulgarian time. "
         f"Start with 'Hey Dimitar!' and speak in natural, conversational English for about 20 seconds "
         f"(no bullet points, no markdown, no emojis). "
-        f"Give a quick update on our CS2 sniper bot using these stats: {raw_stats}. "
+        f"Give me a quick update on our CS2 sniper bot using these stats: {raw_stats}. "
         f"End with a short motivating sign-off."
     )
 
     try:
-        models_host = "models." + "github.ai"
-        models_url = f"https://{models_host}/inference/chat/completions"
+        ai_endpoint = "https://models." + "github.ai/inference/chat/completions"
         res = requests.post(
-            models_url,
+            ai_endpoint,
             headers={
                 "Authorization": f"Bearer {os.environ['GITHUB_TOKEN']}",
                 "Content-Type": "application/json",
@@ -68,12 +67,11 @@ async def create_voice_file(text: str, filename: str = "briefing.mp3"):
 def send_telegram_voice(audio_path: str, caption_text: str):
     bot_token = os.environ["TG_BOT_TOKEN"]
     chat_id = os.environ["TG_CHAT_ID"]
-    tg_host = "api." + "telegram.org"
-    url = f"https://{tg_host}/bot{bot_token}/sendVoice"
+    tg_endpoint = "https://api." + "telegram.org/bot" + bot_token + "/sendVoice"
 
     with open(audio_path, "rb") as audio:
         res = requests.post(
-            url,
+            tg_endpoint,
             data={"chat_id": chat_id, "caption": caption_text},
             files={"voice": audio},
             timeout=30,
