@@ -1,0 +1,29 @@
+name: Free Daily Telegram Calls (10:30, 15:30, 23:00)
+
+on:
+  schedule:
+    - cron: '30 8 * * *'   # 10:30 AM Bulgaria (EET)
+    - cron: '30 13 * * *'  # 3:30 PM Bulgaria (EET)
+    - cron: '0 21 * * *'   # 11:00 PM Bulgaria (EET)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  models: read
+
+jobs:
+  make-call:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install dependencies
+        run: pip install requests
+      - name: Run free Telegram call
+        env:
+          TELEGRAM_USERNAME: ${{ secrets.TELEGRAM_USERNAME }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python daily_call.py
