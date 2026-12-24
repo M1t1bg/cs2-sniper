@@ -1,10 +1,10 @@
-name: Free Daily Telegram Calls
+name: Free Daily Telegram Voice Briefings
 
 on:
   schedule:
-    - cron: '30 8 * * *'
-    - cron: '30 13 * * *'
-    - cron: '0 21 * * *'
+    - cron: '30 8 * * *'   # 10:30 AM Bulgaria (EET)
+    - cron: '30 13 * * *'  # 3:30 PM Bulgaria (EET)
+    - cron: '0 21 * * *'   # 11:00 PM Bulgaria (EET)
   workflow_dispatch:
 
 permissions:
@@ -13,7 +13,7 @@ permissions:
   models: read
 
 jobs:
-  make-call:
+  send-briefing:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,9 +21,10 @@ jobs:
         with:
           python-version: '3.11'
       - name: Install dependencies
-        run: pip install requests
-      - name: Run free Telegram call
+        run: pip install requests edge-tts
+      - name: Send English voice briefing
         env:
-          TELEGRAM_USERNAME: ${{ secrets.TELEGRAM_USERNAME }}
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python daily_call.py
