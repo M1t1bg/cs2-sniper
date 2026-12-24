@@ -30,5 +30,6 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@github.com"
-          git add seen.json deals_log.json
+          git add seen.json
+          [ -f deals_log.json ] && git add deals_log.json || true
           git diff --staged --quiet || (git commit -m "Update seen deals" && git pull --rebase && git push)
