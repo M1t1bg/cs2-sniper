@@ -1,43 +1,56 @@
 import asyncio
+import json
 import os
 from datetime import datetime
 from zoneinfo import ZoneInfo
 import edge_tts
 import requests
 
-def get_cs2_bot_status() -> str:
-    repo = os.environ.get("GITHUB_REPOSITORY", "")
-    token = os.environ.get("GITHUB_TOKEN", "")
-    gh_api = "https://api." + "github.com"
-    url = f"{gh_api}/repos/{repo}/actions/runs?per_page=10"
-    headers = {"Authorization": f"Bearer {token}"} if token else {}
-    try:
-        res = requests.get(url, headers=headers, timeout=10).json()
-        runs = [
-            r for r in res.get("workflow_runs", [])
-            if "Voice Briefings" not in r.get("name", "")
-        ][:5]
-        if not runs:
-            return "No recent CS2 sniper runs found."
-        success_count = sum(1 for r in runs if r.get("conclusion") == "success")
-        last_status = runs[0].get("conclusion") or runs[0].get("status")
-        return (
-            f"Out of the last {len(runs)} scheduled CS2 sniper scans, "
-            f"{success_count} succeeded. The latest scan status is {last_status}."
-        )
-    except Exception as e:
-        return f"Could not fetch sniper status: {e}"
+DEALS_FILE = "deals_log.json"
 
-def generate_english_briefing(raw_stats: str) -> str:
+def get_todays_sniped_deals() -> str:
+    now_sofia = datetime.now(ZoneInfo("Europe/Sofia"))
+    today_str = now_sofia.strftime("%Y-%m-%d")
+
+    if not os.path.exists(DEALS_FILE):
+        return "TOTAL_DEALS: 0. No new deals have been logged yet since tracking started."
+
+    try:
+        with open(DEALS_FILE, "r", encoding="utf-8") as f:
+            all_deals = json.load(f)
+    except Exception:
+        return "TOTAL_DEALS: 0. No deals logged yet."
+
+    todays_deals = [d for d in all_deals if d.get("date") == today_str]
+
+    if not todays_deals:
+        return "TOTAL_DEALS: 0. The sniper bot scanned the markets today, and no items met the 20 percent discount target yet."
+
+    # Sort best discounts first
+    sorted_deals = sorted(todays_deals, key=lambda x: x.get("discount_pct", 0), reverse=True)
+    total = len(sorted_deals)
+    total_saved = round(sum(d["ref_eur"] - d["price_eur"] for d in sorted_deals), 2)
+
+    lines = [f"TOTAL_DEALS: {total} deals found today. Potential total savings: {total_saved} euros."]
+    for d in sorted_deals[:5]:
+        lines.append(
+            f"- {d['name']} on {d['market']} at {d['price_eur']} euros "
+            f"(reference {d['ref_eur']} euros, {d['discount_pct']}% off, found at {d['time']})."
+        )
+    return "\n".join(lines)
+
+def generate_english_briefing(deals_summary: str) -> str:
     sofia_now = datetime.now(ZoneInfo("Europe/Sofia"))
     time_str = sofia_now.strftime("%I:%M %p")
 
     prompt = (
-        f"You are my CS2 skin trading assistant sending a voice update to Dimitar at {time_str} Bulgarian time. "
-        f"Start with 'Hey Dimitar!' and speak in natural, conversational English for about 20 seconds "
-        f"(no bullet points, no markdown, no emojis). "
-        f"Give me a quick update on our CS2 sniper bot using these stats: {raw_stats}. "
-        f"End with a short motivating sign-off."
+        f"You are Dimitar's personal CS2 skin trading assistant sending a voice message at {time_str} Bulgarian time. "
+        f"Start with 'Hey Dimitar!' and speak in natural, conversational English for about 25 to 35 seconds. "
+        f"Do NOT use bullet points, markdown, symbols, or emojis. Do NOT mention GitHub, scripts, or failures. "
+        f"Report strictly on what our CS2 sniper bot found today across CSFloat, DMarket, and Waxpeer using this data:\n"
+        f"{deals_summary}\n"
+        f"Mention the total number of deals found, read out the top items with their exact euro prices and discount percentages, "
+        f"and end with a short motivating sign-off."
     )
 
     try:
@@ -51,14 +64,15 @@ def generate_english_briefing(raw_stats: str) -> str:
             json={
                 "model": "openai/gpt-4o-mini",
                 "messages": [{"role": "user", "content": prompt}],
-                "max_tokens": 150,
+                "max_tokens": 220,
             },
             timeout=15,
         )
         data = res.json()
         return data["choices"][0]["message"]["content"].strip()
     except Exception:
-        return f"Hey Dimitar! Quick CS2 sniper update at {time_str}. {raw_stats} Keep hunting those deals!"
+        clean_fallback = deals_summary.replace("\n", " ").replace("- ", "")
+        return f"Hey Dimitar! Here is your {time_str} CS2 sniper report. {clean_fallback} Keep hunting those deals!"
 
 async def create_voice_file(text: str, filename: str = "briefing.mp3"):
     communicate = edge_tts.Communicate(text, "en-US-AndrewNeural")
@@ -72,15 +86,15 @@ def send_telegram_voice(audio_path: str, caption_text: str):
     with open(audio_path, "rb") as audio:
         res = requests.post(
             tg_endpoint,
-            data={"chat_id": chat_id, "caption": caption_text},
+            data={"chat_id": chat_id, "caption": caption_text[:1000]},
             files={"voice": audio},
             timeout=30,
         )
     print("Telegram response:", res.json())
 
 if __name__ == "__main__":
-    stats = get_cs2_bot_status()
-    spoken_script = generate_english_briefing(stats)
+    deals_data = get_todays_sniped_deals()
+    spoken_script = generate_english_briefing(deals_data)
     print("Speaking:", spoken_script)
     asyncio.run(create_voice_file(spoken_script))
     send_telegram_voice("briefing.mp3", spoken_script)
