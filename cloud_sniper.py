@@ -3,6 +3,8 @@ import os
 import time
 import urllib.request
 import urllib.parse
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from nacl.signing import SigningKey
 
 TELEGRAM_BOT_TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
@@ -15,6 +17,7 @@ WAXPEER_API_KEY = os.environ["WAXPEER_API_KEY"]
 TARGET_DISCOUNT_PCT = 20.0
 MIN_PRICE_EUR = 0.50
 SEEN_FILE = "seen.json"
+DEALS_FILE = "deals_log.json"
 
 def load_seen():
     if os.path.exists(SEEN_FILE):
@@ -25,6 +28,30 @@ def load_seen():
 def save_seen(seen):
     with open(SEEN_FILE, "w") as f:
         json.dump(list(seen)[-2500:], f)
+
+def log_deal(market, name, p_eur, r_eur, disc):
+    deals = []
+    if os.path.exists(DEALS_FILE):
+        try:
+            with open(DEALS_FILE, "r", encoding="utf-8") as f:
+                deals = json.load(f)
+        except Exception:
+            deals = []
+
+    now_sofia = datetime.now(ZoneInfo("Europe/Sofia"))
+    deals.append({
+        "timestamp": now_sofia.isoformat(),
+        "date": now_sofia.strftime("%Y-%m-%d"),
+        "time": now_sofia.strftime("%H:%M"),
+        "market": market,
+        "name": name,
+        "price_eur": round(p_eur, 2),
+        "ref_eur": round(r_eur, 2),
+        "discount_pct": round(disc, 1),
+    })
+
+    with open(DEALS_FILE, "w", encoding="utf-8") as f:
+        json.dump(deals[-200:], f, ensure_ascii=False, indent=2)
 
 def get_eur_rate():
     try:
@@ -37,6 +64,7 @@ def get_eur_rate():
 def send_telegram(market, name, p_eur, r_eur, disc, link, fv="N/A"):
     if "souvenir" in name.lower():
         return
+    log_deal(market, name, p_eur, r_eur, disc)
     tg_url = "https://" + f"api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
     msg = f"🔥 <b>{disc:.1f}% OFF on {market}!</b>\n\n🔫 <b>{name}</b>\n💶 Price: <b>€{p_eur:.2f}</b> (Ref: €{r_eur:.2f})\n🎯 Float: {fv}\n\n👉 <a href='{link}'>Click Here to Buy</a>"
     payload = json.dumps({"chat_id": TELEGRAM_CHAT_ID, "text": msg, "parse_mode": "HTML"}).encode()
