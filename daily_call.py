@@ -1,7 +1,8 @@
+import asyncio
 import os
-import urllib.parse
 from datetime import datetime
 from zoneinfo import ZoneInfo
+import edge_tts
 import requests
 
 def get_cs2_bot_status() -> str:
@@ -29,7 +30,7 @@ def generate_english_briefing(raw_stats: str) -> str:
     time_str = sofia_now.strftime("%I:%M %p")
 
     prompt = (
-        f"You are my CS2 skin trading assistant calling me on the phone at {time_str} Bulgarian time. "
+        f"You are my CS2 skin trading assistant giving me a voice update at {time_str} Bulgarian time. "
         f"Speak in natural, conversational English for about 20 seconds (no bullet points, no markdown, no emojis). "
         f"Give me a quick update on our CS2 sniper bot using these stats: {raw_stats}. "
         f"End with a short motivating sign-off."
@@ -54,18 +55,30 @@ def generate_english_briefing(raw_stats: str) -> str:
         data = res.json()
         return data["choices"][0]["message"]["content"].strip()
     except Exception:
-        return f"Hey! Quick CS2 sniper update at {time_str}. {raw_stats} Keep hunting those deals!"
+        return f"Hey Alex! Quick CS2 sniper update at {time_str}. {raw_stats} Keep hunting those deals!"
 
-def telegram_call_me(message: str):
-    username = os.environ["TELEGRAM_USERNAME"]
-    encoded_msg = urllib.parse.quote(message)
-    call_host = "api." + "callmebot.com"
-    url = f"http://{call_host}/start.php?user={username}&text={encoded_msg}&lang=en-US-Standard-B"
-    response = requests.get(url, timeout=30)
-    print("CallMeBot response:", response.text)
+async def create_voice_file(text: str, filename: str = "briefing.mp3"):
+    communicate = edge_tts.Communicate(text, "en-US-AndrewNeural")
+    await communicate.save(filename)
+
+def send_telegram_voice(audio_path: str, caption_text: str):
+    bot_token = os.environ["TG_BOT_TOKEN"]
+    chat_id = os.environ["TG_CHAT_ID"]
+    tg_host = "api." + "telegram.org"
+    url = f"https://{tg_host}/bot{bot_token}/sendVoice"
+
+    with open(audio_path, "rb") as audio:
+        res = requests.post(
+            url,
+            data={"chat_id": chat_id, "caption": caption_text},
+            files={"voice": audio},
+            timeout=30,
+        )
+    print("Telegram response:", res.json())
 
 if __name__ == "__main__":
     stats = get_cs2_bot_status()
     spoken_script = generate_english_briefing(stats)
     print("Speaking:", spoken_script)
-    telegram_call_me(spoken_script)
+    asyncio.run(create_voice_file(spoken_script))
+    send_telegram_voice("briefing.mp3", spoken_script)
