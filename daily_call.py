@@ -9,17 +9,20 @@ def get_cs2_bot_status() -> str:
     repo = os.environ.get("GITHUB_REPOSITORY", "")
     token = os.environ.get("GITHUB_TOKEN", "")
     host = "api." + "github.com"
-    url = f"https://{host}/repos/{repo}/actions/runs?per_page=5"
+    url = f"https://{host}/repos/{repo}/actions/runs?per_page=10"
     headers = {"Authorization": f"Bearer {token}"} if token else {}
     try:
         res = requests.get(url, headers=headers, timeout=10).json()
-        runs = res.get("workflow_runs", [])
+        runs = [
+            r for r in res.get("workflow_runs", [])
+            if "Voice Briefings" not in r.get("name", "")
+        ][:5]
         if not runs:
             return "No recent CS2 sniper runs found."
         success_count = sum(1 for r in runs if r.get("conclusion") == "success")
         last_status = runs[0].get("conclusion") or runs[0].get("status")
         return (
-            f"Out of the last {len(runs)} scheduled sniper scans, "
+            f"Out of the last {len(runs)} scheduled CS2 sniper scans, "
             f"{success_count} succeeded. The latest scan status is {last_status}."
         )
     except Exception as e:
@@ -30,9 +33,10 @@ def generate_english_briefing(raw_stats: str) -> str:
     time_str = sofia_now.strftime("%I:%M %p")
 
     prompt = (
-        f"You are my CS2 skin trading assistant giving me a voice update at {time_str} Bulgarian time. "
-        f"Speak in natural, conversational English for about 20 seconds (no bullet points, no markdown, no emojis). "
-        f"Give me a quick update on our CS2 sniper bot using these stats: {raw_stats}. "
+        f"You are my CS2 skin trading assistant sending a voice update to Dimitar at {time_str} Bulgarian time. "
+        f"Start with 'Hey Dimitar!' and speak in natural, conversational English for about 20 seconds "
+        f"(no bullet points, no markdown, no emojis). "
+        f"Give a quick update on our CS2 sniper bot using these stats: {raw_stats}. "
         f"End with a short motivating sign-off."
     )
 
@@ -55,7 +59,7 @@ def generate_english_briefing(raw_stats: str) -> str:
         data = res.json()
         return data["choices"][0]["message"]["content"].strip()
     except Exception:
-        return f"Hey Alex! Quick CS2 sniper update at {time_str}. {raw_stats} Keep hunting those deals!"
+        return f"Hey Dimitar! Quick CS2 sniper update at {time_str}. {raw_stats} Keep hunting those deals!"
 
 async def create_voice_file(text: str, filename: str = "briefing.mp3"):
     communicate = edge_tts.Communicate(text, "en-US-AndrewNeural")
