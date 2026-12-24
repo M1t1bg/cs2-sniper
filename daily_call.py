@@ -7,7 +7,8 @@ import requests
 def get_cs2_bot_status() -> str:
     repo = os.environ.get("GITHUB_REPOSITORY", "")
     token = os.environ.get("GITHUB_TOKEN", "")
-    url = f"https://github.com{repo}/actions/runs?per_page=5"
+    host = "api." + "github.com"
+    url = f"https://{host}/repos/{repo}/actions/runs?per_page=5"
     headers = {"Authorization": f"Bearer {token}"} if token else {}
     try:
         res = requests.get(url, headers=headers, timeout=10).json()
@@ -35,8 +36,10 @@ def generate_english_briefing(raw_stats: str) -> str:
     )
 
     try:
+        models_host = "models." + "github.ai"
+        models_url = f"https://{models_host}/inference/chat/completions"
         res = requests.post(
-            "https://github.ai",
+            models_url,
             headers={
                 "Authorization": f"Bearer {os.environ['GITHUB_TOKEN']}",
                 "Content-Type": "application/json",
@@ -56,7 +59,8 @@ def generate_english_briefing(raw_stats: str) -> str:
 def telegram_call_me(message: str):
     username = os.environ["TELEGRAM_USERNAME"]
     encoded_msg = urllib.parse.quote(message)
-    url = f"http://callmebot.com{username}&text={encoded_msg}&lang=en-US-Standard-B"
+    call_host = "api." + "callmebot.com"
+    url = f"http://{call_host}/start.php?user={username}&text={encoded_msg}&lang=en-US-Standard-B"
     response = requests.get(url, timeout=30)
     print("CallMeBot response:", response.text)
 
