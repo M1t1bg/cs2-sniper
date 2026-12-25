@@ -19,7 +19,7 @@ jobs:
         with:
           python-version: '3.11'
       - name: Install dependencies
-        run: pip install requests edge-tts
+        run: pip install requests gTTS
       - name: Send English voice briefing
         env:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
