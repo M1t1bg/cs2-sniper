@@ -1,10 +1,8 @@
-name: Free Daily Telegram Voice Briefings
+name: Free Hourly Telegram Voice Briefings
 
 on:
   schedule:
-    - cron: '30 8 * * *'
-    - cron: '30 13 * * *'
-    - cron: '0 21 * * *'
+    - cron: '0 * * * *'
   workflow_dispatch:
 
 permissions:
