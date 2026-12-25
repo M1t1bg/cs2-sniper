@@ -1,9 +1,8 @@
-import asyncio
 import json
 import os
 from datetime import datetime
 from zoneinfo import ZoneInfo
-import edge_tts
+from gtts import gTTS
 import requests
 
 DEALS_FILE = "deals_log.json"
@@ -24,9 +23,8 @@ def get_todays_sniped_deals() -> str:
     todays_deals = [d for d in all_deals if d.get("date") == today_str]
 
     if not todays_deals:
-        return "TOTAL_DEALS: 0. The sniper bot scanned the markets today, and no items met the 20 percent discount target yet."
+        return "TOTAL_DEALS: 0. The sniper bot scanned the markets today, and no items met the discount target yet."
 
-    # Sort best discounts first
     sorted_deals = sorted(todays_deals, key=lambda x: x.get("discount_pct", 0), reverse=True)
     total = len(sorted_deals)
     total_saved = round(sum(d["ref_eur"] - d["price_eur"] for d in sorted_deals), 2)
@@ -54,7 +52,8 @@ def generate_english_briefing(deals_summary: str) -> str:
     )
 
     try:
-        ai_endpoint = "https://models." + "github.ai/inference/chat/completions"
+        ai_host = ".".join(["models", "github", "ai"])
+        ai_endpoint = f"https://{ai_host}/inference/chat/completions"
         res = requests.post(
             ai_endpoint,
             headers={
@@ -66,7 +65,7 @@ def generate_english_briefing(deals_summary: str) -> str:
                 "messages": [{"role": "user", "content": prompt}],
                 "max_tokens": 220,
             },
-            timeout=15,
+            timeout=20,
         )
         data = res.json()
         return data["choices"][0]["message"]["content"].strip()
@@ -74,27 +73,37 @@ def generate_english_briefing(deals_summary: str) -> str:
         clean_fallback = deals_summary.replace("\n", " ").replace("- ", "")
         return f"Hey Dimitar! Here is your {time_str} CS2 sniper report. {clean_fallback} Keep hunting those deals!"
 
-async def create_voice_file(text: str, filename: str = "briefing.mp3"):
-    communicate = edge_tts.Communicate(text, "en-US-AndrewNeural")
-    await communicate.save(filename)
-
-def send_telegram_voice(audio_path: str, caption_text: str):
+def send_telegram_voice(caption_text: str):
     bot_token = os.environ["TG_BOT_TOKEN"]
     chat_id = os.environ["TG_CHAT_ID"]
-    tg_endpoint = "https://api." + "telegram.org/bot" + bot_token + "/sendVoice"
+    tg_host = ".".join(["api", "telegram", "org"])
+    tg_base = f"https://{tg_host}/bot{bot_token}"
 
-    with open(audio_path, "rb") as audio:
-        res = requests.post(
-            tg_endpoint,
-            data={"chat_id": chat_id, "caption": caption_text[:1000]},
-            files={"voice": audio},
-            timeout=30,
-        )
-    print("Telegram response:", res.json())
+    try:
+        tts = gTTS(text=caption_text, lang="en", tld="com")
+        tts.save("briefing.mp3")
+        with open("briefing.mp3", "rb") as audio:
+            res = requests.post(
+                f"{tg_base}/sendVoice",
+                data={"chat_id": chat_id, "caption": caption_text[:1000]},
+                files={"voice": audio},
+                timeout=30,
+            )
+        print("Telegram voice response:", res.json())
+        if res.ok:
+            return
+    except Exception as e:
+        print(f"Voice error: {e}")
+
+    res = requests.post(
+        f"{tg_base}/sendMessage",
+        data={"chat_id": chat_id, "text": caption_text[:4000]},
+        timeout=20,
+    )
+    print("Telegram text response:", res.json())
 
 if __name__ == "__main__":
     deals_data = get_todays_sniped_deals()
     spoken_script = generate_english_briefing(deals_data)
     print("Speaking:", spoken_script)
-    asyncio.run(create_voice_file(spoken_script))
-    send_telegram_voice("briefing.mp3", spoken_script)
+    send_telegram_voice(spoken_script)
