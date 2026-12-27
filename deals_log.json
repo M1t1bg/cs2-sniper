@@ -8,5 +8,15 @@
     "price_eur": 8.18,
     "ref_eur": 11.18,
     "discount_pct": 26.8
+  },
+  {
+    "timestamp": "2026-12-27T15:48:35.239731+02:00",
+    "date": "2026-12-27",
+    "time": "15:48",
+    "market": "CSFloat",
+    "name": "Sticker | xseveN (Foil) | Katowice 2019",
+    "price_eur": 2.2,
+    "ref_eur": 2.77,
+    "discount_pct": 20.6
   }
 ]
