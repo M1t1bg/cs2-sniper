@@ -9,6 +9,7 @@ from gtts import gTTS
 import requests
 
 DEALS_FILE = "deals_log.json"
+ORDINALS = ["First deal", "Second deal", "Third deal", "Fourth deal", "Fifth deal"]
 
 def format_spoken_euros(amount: float) -> str:
     total_cents = int(round(amount * 100))
@@ -46,20 +47,21 @@ def get_todays_sniped_deals() -> str:
     if not todays_deals:
         return "Total deals found today: 0. The sniper bot scanned the markets today, and no items met the discount target yet."
 
-    sorted_deals = sorted(todays_deals, key=lambda x: x.get("discount_pct", 0), reverse=True)
-    total = len(sorted_deals)
-    total_saved = sum(d["ref_eur"] - d["price_eur"] for d in sorted_deals)
+    # Keep chronological order so First deal, Second deal, Third deal match the order found today
+    total = len(todays_deals)
+    total_saved = sum(d["ref_eur"] - d["price_eur"] for d in todays_deals)
     spoken_saved = format_spoken_euros(total_saved)
 
     lines = [f"Total deals found today: {total}. Potential total savings: {spoken_saved}."]
-    for d in sorted_deals[:5]:
+    for idx, d in enumerate(todays_deals[:5]):
+        label = ORDINALS[idx]
         spoken_price = format_spoken_euros(d["price_eur"])
         spoken_ref = format_spoken_euros(d["ref_eur"])
         discount_int = round(d["discount_pct"])
         clean_name = d["name"].replace("_", " ")
         lines.append(
-            f"- {clean_name} on {d['market']} for {spoken_price} "
-            f"(reference price {spoken_ref}, {discount_int} percent off, found at {d['time']})."
+            f"{label}: {clean_name} on {d['market']} for {spoken_price}, "
+            f"reference price {spoken_ref}, {discount_int} percent off, found at {d['time']}."
         )
     return "\n".join(lines)
 
@@ -69,14 +71,16 @@ def generate_english_briefing(deals_summary: str) -> str:
 
     prompt = (
         f"You are Dimitar's personal CS2 skin trading assistant sending a voice message at {time_str} Bulgarian time. "
-        f"Start with 'Hey Dimitar!' and speak in natural, conversational English for about 25 to 35 seconds. "
+        f"Start with 'Hey Dimitar!' and speak in natural, conversational English. "
         f"Do NOT use bullet points, markdown, underscores, symbols, emojis, or decimal points. "
         f"Always say currency naturally like '11 euros and 18 cents', never 'point' or 'underscore'. "
         f"Do NOT mention GitHub, scripts, or failures, and do NOT say 'keep hunting those deals'. "
         f"Report strictly on what our CS2 sniper bot found today across CSFloat, DMarket, and Waxpeer using this data:\n"
         f"{deals_summary}\n"
-        f"Mention the total number of deals found, read out the top items with their prices and discount percentages, "
-        f"and end with a brief, natural sign-off like 'Talk to you in the next update.'"
+        f"State the total number of deals found today, then introduce each deal clearly starting with "
+        f"'First deal...', 'Second deal...', 'Third deal...' with a short sentence pause between each one, "
+        f"reading its item name, marketplace, price, reference price, and discount percentage. "
+        f"End with 'Talk to you in the next update.'"
     )
 
     try:
@@ -91,7 +95,7 @@ def generate_english_briefing(deals_summary: str) -> str:
             json={
                 "model": "openai/gpt-4o-mini",
                 "messages": [{"role": "user", "content": prompt}],
-                "max_tokens": 220,
+                "max_tokens": 300,
             },
             timeout=20,
         )
@@ -99,7 +103,7 @@ def generate_english_briefing(deals_summary: str) -> str:
         raw_text = data["choices"][0]["message"]["content"].strip()
         return clean_for_speech(raw_text)
     except Exception:
-        clean_fallback = deals_summary.replace("\n", " ").replace("- ", "")
+        clean_fallback = deals_summary.replace("\n", " ")
         return clean_for_speech(
             f"Hey Dimitar! Here is your {time_str} CS2 sniper report. {clean_fallback} Talk to you in the next update."
         )
