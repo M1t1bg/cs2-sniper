@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: cs2-sniper-main
+  cancel-in-progress: false
+
 jobs:
   scan:
     runs-on: ubuntu-latest
@@ -29,7 +33,10 @@ jobs:
       - name: Save seen deals
         run: |
           git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@github.com"
-          git add seen.json
-          [ -f deals_log.json ] && git add deals_log.json || true
-          git diff --staged --quiet || (git commit -m "Update seen deals" && git pull --rebase && git push)
+          git config user.email "41898282+github-actions[bot]@https://github.com"
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "Update seen deals"
+            git pull --rebase origin main
+            git push
+          fi
