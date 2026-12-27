@@ -1,7 +1,9 @@
+import asyncio
 import json
 import os
 from datetime import datetime
 from zoneinfo import ZoneInfo
+import edge_tts
 from gtts import gTTS
 import requests
 
@@ -73,6 +75,10 @@ def generate_english_briefing(deals_summary: str) -> str:
         clean_fallback = deals_summary.replace("\n", " ").replace("- ", "")
         return f"Hey Dimitar! Here is your {time_str} CS2 sniper report. {clean_fallback} Keep hunting those deals!"
 
+async def generate_male_voice(text: str, filename: str = "briefing.mp3"):
+    communicate = edge_tts.Communicate(text, "en-US-BrianNeural", rate="+10%")
+    await asyncio.wait_for(communicate.save(filename), timeout=20)
+
 def send_telegram_voice(caption_text: str):
     bot_token = os.environ["TG_BOT_TOKEN"]
     chat_id = os.environ["TG_CHAT_ID"]
@@ -80,27 +86,21 @@ def send_telegram_voice(caption_text: str):
     tg_base = f"https://{tg_host}/bot{bot_token}"
 
     try:
+        asyncio.run(generate_male_voice(caption_text, "briefing.mp3"))
+        print("Generated male neural voice (BrianNeural).")
+    except Exception as e:
+        print(f"Male voice timed out ({e}), falling back to gTTS...")
         tts = gTTS(text=caption_text, lang="en", tld="com")
         tts.save("briefing.mp3")
-        with open("briefing.mp3", "rb") as audio:
-            res = requests.post(
-                f"{tg_base}/sendVoice",
-                data={"chat_id": chat_id, "caption": caption_text[:1000]},
-                files={"voice": audio},
-                timeout=30,
-            )
-        print("Telegram voice response:", res.json())
-        if res.ok:
-            return
-    except Exception as e:
-        print(f"Voice error: {e}")
 
-    res = requests.post(
-        f"{tg_base}/sendMessage",
-        data={"chat_id": chat_id, "text": caption_text[:4000]},
-        timeout=20,
-    )
-    print("Telegram text response:", res.json())
+    with open("briefing.mp3", "rb") as audio:
+        res = requests.post(
+            f"{tg_base}/sendVoice",
+            data={"chat_id": chat_id, "caption": caption_text[:1000]},
+            files={"voice": audio},
+            timeout=30,
+        )
+    print("Telegram voice response:", res.json())
 
 if __name__ == "__main__":
     deals_data = get_todays_sniped_deals()
