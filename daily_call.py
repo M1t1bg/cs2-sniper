@@ -21,14 +21,11 @@ def format_spoken_euros(amount: float) -> str:
     return f"{euros} {euro_word} and {cents} {cent_word}"
 
 def clean_for_speech(text: str) -> str:
-    # Replace underscores with spaces so TTS never reads "underscore"
     text = text.replace("_", " ")
-    # Convert any leftover decimal prices like 11.18 into "11 euros and 18 cents"
     def replace_decimal(match):
         val = float(match.group(0))
         return format_spoken_euros(val)
     text = re.sub(r"\b\d+\.\d{1,2}\b", replace_decimal, text)
-    # Collapse extra spaces
     return re.sub(r"\s+", " ", text).strip()
 
 def get_todays_sniped_deals() -> str:
@@ -75,11 +72,11 @@ def generate_english_briefing(deals_summary: str) -> str:
         f"Start with 'Hey Dimitar!' and speak in natural, conversational English for about 25 to 35 seconds. "
         f"Do NOT use bullet points, markdown, underscores, symbols, emojis, or decimal points. "
         f"Always say currency naturally like '11 euros and 18 cents', never 'point' or 'underscore'. "
-        f"Do NOT mention GitHub, scripts, or failures. "
+        f"Do NOT mention GitHub, scripts, or failures, and do NOT say 'keep hunting those deals'. "
         f"Report strictly on what our CS2 sniper bot found today across CSFloat, DMarket, and Waxpeer using this data:\n"
         f"{deals_summary}\n"
         f"Mention the total number of deals found, read out the top items with their prices and discount percentages, "
-        f"and end with a short motivating sign-off."
+        f"and end with a brief, natural sign-off like 'Talk to you in the next update.'"
     )
 
     try:
@@ -104,7 +101,7 @@ def generate_english_briefing(deals_summary: str) -> str:
     except Exception:
         clean_fallback = deals_summary.replace("\n", " ").replace("- ", "")
         return clean_for_speech(
-            f"Hey Dimitar! Here is your {time_str} CS2 sniper report. {clean_fallback} Keep hunting those deals!"
+            f"Hey Dimitar! Here is your {time_str} CS2 sniper report. {clean_fallback} Talk to you in the next update."
         )
 
 async def generate_male_voice(text: str, filename: str = "briefing.mp3"):
