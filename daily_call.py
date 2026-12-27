@@ -1,4 +1,5 @@
 import asyncio
+import html
 import json
 import os
 import re
@@ -29,25 +30,25 @@ def clean_for_speech(text: str) -> str:
     text = re.sub(r"\b\d+\.\d{1,2}\b", replace_decimal, text)
     return re.sub(r"\s+", " ", text).strip()
 
-def get_todays_sniped_deals() -> str:
+def get_todays_deals_list() -> list:
     now_sofia = datetime.now(ZoneInfo("Europe/Sofia"))
     today_str = now_sofia.strftime("%Y-%m-%d")
 
     if not os.path.exists(DEALS_FILE):
-        return "Total deals found today: 0. No new deals have been logged yet since tracking started."
+        return []
 
     try:
         with open(DEALS_FILE, "r", encoding="utf-8") as f:
             all_deals = json.load(f)
     except Exception:
-        return "Total deals found today: 0. No deals logged yet."
+        return []
 
-    todays_deals = [d for d in all_deals if d.get("date") == today_str]
+    return [d for d in all_deals if d.get("date") == today_str]
 
+def build_spoken_summary(todays_deals: list) -> str:
     if not todays_deals:
         return "Total deals found today: 0. The sniper bot scanned the markets today, and no items met the discount target yet."
 
-    # Keep chronological order so First deal, Second deal, Third deal match the order found today
     total = len(todays_deals)
     total_saved = sum(d["ref_eur"] - d["price_eur"] for d in todays_deals)
     spoken_saved = format_spoken_euros(total_saved)
@@ -64,6 +65,35 @@ def get_todays_sniped_deals() -> str:
             f"reference price {spoken_ref}, {discount_int} percent off, found at {d['time']}."
         )
     return "\n".join(lines)
+
+def build_highlighted_caption(todays_deals: list, spoken_script: str) -> str:
+    if not todays_deals:
+        return html.escape(spoken_script)
+
+    total = len(todays_deals)
+    total_saved = sum(d["ref_eur"] - d["price_eur"] for d in todays_deals)
+
+    header = (
+        f"🎯 <b>CS2 Sniper Briefing</b> ({total} deals today | "
+        f"Savings: <code>€{total_saved:.2f}</code>)\n\n"
+    )
+
+    deal_lines = []
+    for idx, d in enumerate(todays_deals[:5]):
+        label = ORDINALS[idx]
+        safe_name = html.escape(d["name"].replace("_", " "))
+        safe_market = html.escape(str(d["market"]))
+        price_str = f"€{float(d['price_eur']):.2f}"
+        ref_str = f"€{float(d['ref_eur']):.2f}"
+        disc = round(d["discount_pct"])
+        # Bold highlights the item name; <code> highlights the price in a distinct color/pill
+        deal_lines.append(
+            f"• <i>{label}:</i> <b>{safe_name}</b> — <code>{price_str}</code> "
+            f"(Ref: {ref_str}, -{disc}% on {safe_market})"
+        )
+
+    caption = header + "\n".join(deal_lines)
+    return caption[:1024]
 
 def generate_english_briefing(deals_summary: str) -> str:
     sofia_now = datetime.now(ZoneInfo("Europe/Sofia"))
@@ -112,31 +142,37 @@ async def generate_male_voice(text: str, filename: str = "briefing.mp3"):
     communicate = edge_tts.Communicate(text, "en-US-BrianNeural", rate="+10%")
     await asyncio.wait_for(communicate.save(filename), timeout=20)
 
-def send_telegram_voice(caption_text: str):
+def send_telegram_voice(spoken_script: str, html_caption: str):
     bot_token = os.environ["TG_BOT_TOKEN"]
     chat_id = os.environ["TG_CHAT_ID"]
     tg_host = ".".join(["api", "telegram", "org"])
     tg_base = f"https://{tg_host}/bot{bot_token}"
 
     try:
-        asyncio.run(generate_male_voice(caption_text, "briefing.mp3"))
+        asyncio.run(generate_male_voice(spoken_script, "briefing.mp3"))
         print("Generated male neural voice (BrianNeural).")
     except Exception as e:
         print(f"Male voice timed out ({e}), falling back to gTTS...")
-        tts = gTTS(text=caption_text, lang="en", tld="com")
+        tts = gTTS(text=spoken_script, lang="en", tld="com")
         tts.save("briefing.mp3")
 
     with open("briefing.mp3", "rb") as audio:
         res = requests.post(
             f"{tg_base}/sendVoice",
-            data={"chat_id": chat_id, "caption": caption_text[:1000]},
+            data={
+                "chat_id": chat_id,
+                "caption": html_caption,
+                "parse_mode": "HTML",
+            },
             files={"voice": audio},
             timeout=30,
         )
     print("Telegram voice response:", res.json())
 
 if __name__ == "__main__":
-    deals_data = get_todays_sniped_deals()
+    todays_deals = get_todays_deals_list()
+    deals_data = build_spoken_summary(todays_deals)
     spoken_script = generate_english_briefing(deals_data)
+    html_caption = build_highlighted_caption(todays_deals, spoken_script)
     print("Speaking:", spoken_script)
-    send_telegram_voice(spoken_script)
+    send_telegram_voice(spoken_script, html_caption)
