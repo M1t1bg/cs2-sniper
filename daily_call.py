@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import re
 from datetime import datetime
 from zoneinfo import ZoneInfo
 import edge_tts
@@ -9,33 +10,59 @@ import requests
 
 DEALS_FILE = "deals_log.json"
 
+def format_spoken_euros(amount: float) -> str:
+    total_cents = int(round(amount * 100))
+    euros = total_cents // 100
+    cents = total_cents % 100
+    euro_word = "euro" if euros == 1 else "euros"
+    if cents == 0:
+        return f"{euros} {euro_word}"
+    cent_word = "cent" if cents == 1 else "cents"
+    return f"{euros} {euro_word} and {cents} {cent_word}"
+
+def clean_for_speech(text: str) -> str:
+    # Replace underscores with spaces so TTS never reads "underscore"
+    text = text.replace("_", " ")
+    # Convert any leftover decimal prices like 11.18 into "11 euros and 18 cents"
+    def replace_decimal(match):
+        val = float(match.group(0))
+        return format_spoken_euros(val)
+    text = re.sub(r"\b\d+\.\d{1,2}\b", replace_decimal, text)
+    # Collapse extra spaces
+    return re.sub(r"\s+", " ", text).strip()
+
 def get_todays_sniped_deals() -> str:
     now_sofia = datetime.now(ZoneInfo("Europe/Sofia"))
     today_str = now_sofia.strftime("%Y-%m-%d")
 
     if not os.path.exists(DEALS_FILE):
-        return "TOTAL_DEALS: 0. No new deals have been logged yet since tracking started."
+        return "Total deals found today: 0. No new deals have been logged yet since tracking started."
 
     try:
         with open(DEALS_FILE, "r", encoding="utf-8") as f:
             all_deals = json.load(f)
     except Exception:
-        return "TOTAL_DEALS: 0. No deals logged yet."
+        return "Total deals found today: 0. No deals logged yet."
 
     todays_deals = [d for d in all_deals if d.get("date") == today_str]
 
     if not todays_deals:
-        return "TOTAL_DEALS: 0. The sniper bot scanned the markets today, and no items met the discount target yet."
+        return "Total deals found today: 0. The sniper bot scanned the markets today, and no items met the discount target yet."
 
     sorted_deals = sorted(todays_deals, key=lambda x: x.get("discount_pct", 0), reverse=True)
     total = len(sorted_deals)
-    total_saved = round(sum(d["ref_eur"] - d["price_eur"] for d in sorted_deals), 2)
+    total_saved = sum(d["ref_eur"] - d["price_eur"] for d in sorted_deals)
+    spoken_saved = format_spoken_euros(total_saved)
 
-    lines = [f"TOTAL_DEALS: {total} deals found today. Potential total savings: {total_saved} euros."]
+    lines = [f"Total deals found today: {total}. Potential total savings: {spoken_saved}."]
     for d in sorted_deals[:5]:
+        spoken_price = format_spoken_euros(d["price_eur"])
+        spoken_ref = format_spoken_euros(d["ref_eur"])
+        discount_int = round(d["discount_pct"])
+        clean_name = d["name"].replace("_", " ")
         lines.append(
-            f"- {d['name']} on {d['market']} at {d['price_eur']} euros "
-            f"(reference {d['ref_eur']} euros, {d['discount_pct']}% off, found at {d['time']})."
+            f"- {clean_name} on {d['market']} for {spoken_price} "
+            f"(reference price {spoken_ref}, {discount_int} percent off, found at {d['time']})."
         )
     return "\n".join(lines)
 
@@ -46,10 +73,12 @@ def generate_english_briefing(deals_summary: str) -> str:
     prompt = (
         f"You are Dimitar's personal CS2 skin trading assistant sending a voice message at {time_str} Bulgarian time. "
         f"Start with 'Hey Dimitar!' and speak in natural, conversational English for about 25 to 35 seconds. "
-        f"Do NOT use bullet points, markdown, symbols, or emojis. Do NOT mention GitHub, scripts, or failures. "
+        f"Do NOT use bullet points, markdown, underscores, symbols, emojis, or decimal points. "
+        f"Always say currency naturally like '11 euros and 18 cents', never 'point' or 'underscore'. "
+        f"Do NOT mention GitHub, scripts, or failures. "
         f"Report strictly on what our CS2 sniper bot found today across CSFloat, DMarket, and Waxpeer using this data:\n"
         f"{deals_summary}\n"
-        f"Mention the total number of deals found, read out the top items with their exact euro prices and discount percentages, "
+        f"Mention the total number of deals found, read out the top items with their prices and discount percentages, "
         f"and end with a short motivating sign-off."
     )
 
@@ -70,10 +99,13 @@ def generate_english_briefing(deals_summary: str) -> str:
             timeout=20,
         )
         data = res.json()
-        return data["choices"][0]["message"]["content"].strip()
+        raw_text = data["choices"][0]["message"]["content"].strip()
+        return clean_for_speech(raw_text)
     except Exception:
         clean_fallback = deals_summary.replace("\n", " ").replace("- ", "")
-        return f"Hey Dimitar! Here is your {time_str} CS2 sniper report. {clean_fallback} Keep hunting those deals!"
+        return clean_for_speech(
+            f"Hey Dimitar! Here is your {time_str} CS2 sniper report. {clean_fallback} Keep hunting those deals!"
+        )
 
 async def generate_male_voice(text: str, filename: str = "briefing.mp3"):
     communicate = edge_tts.Communicate(text, "en-US-BrianNeural", rate="+10%")
