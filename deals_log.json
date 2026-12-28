@@ -18,5 +18,15 @@
     "price_eur": 2.2,
     "ref_eur": 2.77,
     "discount_pct": 20.6
+  },
+  {
+    "timestamp": "2026-12-29T01:20:10.695193+02:00",
+    "date": "2026-12-29",
+    "time": "01:20",
+    "market": "CSFloat",
+    "name": "Sticker | s1n (Gold, Ranked) | Cologne 2026",
+    "price_eur": 10.53,
+    "ref_eur": 13.51,
+    "discount_pct": 22.0
   }
 ]
