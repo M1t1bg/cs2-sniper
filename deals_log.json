@@ -38,5 +38,15 @@
     "price_eur": 5.91,
     "ref_eur": 7.47,
     "discount_pct": 20.9
+  },
+  {
+    "timestamp": "2026-12-30T22:33:41.831306+02:00",
+    "date": "2026-12-30",
+    "time": "22:33",
+    "market": "CSFloat",
+    "name": "StatTrak™ CZ75-Auto | Eco (Factory New)",
+    "price_eur": 10.33,
+    "ref_eur": 13.85,
+    "discount_pct": 25.4
   }
 ]
