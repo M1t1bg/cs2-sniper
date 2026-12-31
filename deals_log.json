@@ -48,5 +48,15 @@
     "price_eur": 10.33,
     "ref_eur": 13.85,
     "discount_pct": 25.4
+  },
+  {
+    "timestamp": "2026-12-31T02:56:58.318599+02:00",
+    "date": "2026-12-31",
+    "time": "02:56",
+    "market": "CSFloat",
+    "name": "Five-SeveN | Fraise Crane (Minimal Wear)",
+    "price_eur": 1.08,
+    "ref_eur": 1.35,
+    "discount_pct": 20.3
   }
 ]
