@@ -58,5 +58,15 @@
     "price_eur": 1.08,
     "ref_eur": 1.35,
     "discount_pct": 20.3
+  },
+  {
+    "timestamp": "2027-01-01T17:26:36.053749+02:00",
+    "date": "2027-01-01",
+    "time": "17:26",
+    "market": "CSFloat",
+    "name": "MP7 | Base-2 (Factory New)",
+    "price_eur": 1.87,
+    "ref_eur": 2.45,
+    "discount_pct": 23.6
   }
 ]
