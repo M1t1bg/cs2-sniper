@@ -68,5 +68,15 @@
     "price_eur": 1.87,
     "ref_eur": 2.45,
     "discount_pct": 23.6
+  },
+  {
+    "timestamp": "2027-01-01T22:00:34.708568+02:00",
+    "date": "2027-01-01",
+    "time": "22:00",
+    "market": "Waxpeer",
+    "name": "★ Butterfly Knife | Doppler Black Pearl (Factory New)",
+    "price_eur": 9864.05,
+    "ref_eur": 12538.98,
+    "discount_pct": 21.3
   }
 ]
